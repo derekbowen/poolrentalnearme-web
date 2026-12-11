@@ -2,7 +2,6 @@ import express from 'express';
 import Axios from 'axios';
 import { setupCache } from 'axios-cache-interceptor';
 import basicAuthMiddleware from 'middlewares/basicAuth';
-import getBroker from 'extensions/common/mod/broker';
 import { SHARETRIBE_EVENT } from 'extensions/event-handler/common/config/events';
 import createTransactionEventHandler from 'extensions/sms-messaging/mod/event-handlers';
 import log from './log';
@@ -76,15 +75,7 @@ log.setupExpressErrorHandler(app);
 app.listen(port, async () => {
   log.info(`Server started at port ${port}`);
 
-  // The RabbitMQ broker host no longer resolves; start without it rather than exit.
-  try {
-    const broker = await getBroker();
-    app.set('broker', broker);
-  } catch (e) {
-    log.error(e, 'broker-connect-failed-continuing-without-broker');
-  }
-  // SMS notifications moved OFF the (dead) RabbitMQ broker onto a self-contained
-  // Integration API events poller. Broker stays connected but no longer drives SMS.
-  // broker.handler.add({ eventType: SHARETRIBE_EVENT, handler: createTransactionEventHandler });
+  // RabbitMQ is retired: its host no longer resolves and nothing reads app.get('broker').
+  // SMS notifications run on the self-contained Integration API events poller below.
   require('extensions/sms-messaging/mod/notify/poller').startPoller();
 });

@@ -76,8 +76,13 @@ log.setupExpressErrorHandler(app);
 app.listen(port, async () => {
   log.info(`Server started at port ${port}`);
 
-  const broker = await getBroker();
-  app.set('broker', broker);
+  // The RabbitMQ broker host no longer resolves; start without it rather than exit.
+  try {
+    const broker = await getBroker();
+    app.set('broker', broker);
+  } catch (e) {
+    log.error(e, 'broker-connect-failed-continuing-without-broker');
+  }
   // SMS notifications moved OFF the (dead) RabbitMQ broker onto a self-contained
   // Integration API events poller. Broker stays connected but no longer drives SMS.
   // broker.handler.add({ eventType: SHARETRIBE_EVENT, handler: createTransactionEventHandler });

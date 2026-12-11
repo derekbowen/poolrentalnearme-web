@@ -63,15 +63,11 @@ export default defineConfig(({ mode }) => {
       alias: aliasConfiguration,
     },
     optimizeDeps: {
-      // Only scan the real SPA entry. Without this, Vite globs every *.html file
-      // in the repo — including public/landing-v*.html and the email templates
-      // under ext/transaction-processes/**/*.html — which makes esbuild OOM.
+      // Only scan the real app entry. Without this, Vite's dep scanner tries to parse the
+      // Handlebars email templates under ext/**/*.html (and public/*.html), which esbuild
+      // can't parse, producing "Failed to scan for dependencies from entries".
       entries: ['index.html'],
       esbuildOptions: {
-        // .js files in this project contain JSX. Set loader at the options level
-        // so it applies to BOTH the dep scanner and the bundler (plugins alone
-        // aren't enough — the scan pass ignores onLoad-registered loaders).
-        loader: { '.js': 'jsx' },
         plugins: [
           {
             name: 'load-js-files-as-jsx',

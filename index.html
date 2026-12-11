@@ -13,161 +13,59 @@
   <!-- Note: we don't use favicon.ico by default. However, favicon-48x48.png, favicon-32x32.png, favicon-16x16.png and apple-touch-icon come from hosted assets / Console -->
   <!-- End Favicons -->
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400;1,600&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
   <!--!link-->
+
+  <!-- Every listing photo comes from imgix; warming the connection here saves a
+       cold DNS+TLS handshake exactly when the search page requests its LCP image. -->
+  <link rel="preconnect" href="https://sharetribe.imgix.net" crossorigin>
+  <link rel="dns-prefetch" href="https://sharetribe.imgix.net">
+  <link rel="preconnect" href="https://sharetribe-assets.imgix.net" crossorigin>
 
   <style>
     /**
-      * Inter font is back up font for non-apple environments
-      *
-      * https://rsms.me/inter/
-      * https://github.com/philipbelesky/inter-ui
+      * Manrope is PRNM's official unified brand font (self-hosted, OFL).
+      * Replaces AirbnbCereal (unlicensed). Weights 400/500/600/700/800.
+      * https://github.com/sharanda/manrope
       */
 
     @font-face {
-      font-family: "AirbnbCereal";
-      font-style: normal;
-      font-weight: 100;
-      font-display: fallback;
-      src: url("/static/fonts/AirbnbCereal_W_Bk.otf") format("opentype");
-    }
-
-    @font-face {
-      font-family: "AirbnbCereal";
-      font-style: italic;
-      font-weight: 100;
-      font-display: fallback;
-      src: url("/static/fonts/AirbnbCereal_W_Bk.otf") format("opentype");
-    }
-
-    @font-face {
-      font-family: "AirbnbCereal";
-      font-style: normal;
-      font-weight: 200;
-      font-display: fallback;
-      src: url("/static/fonts/AirbnbCereal_W_Bk.otf") format("opentype");
-    }
-
-    @font-face {
-      font-family: "AirbnbCereal";
-      font-style: italic;
-      font-weight: 200;
-      font-display: fallback;
-      src: url("/static/fonts/AirbnbCereal_W_Bk.otf") format("opentype");
-    }
-
-    @font-face {
-      font-family: "AirbnbCereal";
-      font-style: normal;
-      font-weight: 300;
-      font-display: fallback;
-      src: url("/static/fonts/AirbnbCereal_W_Bk.otf") format("opentype");
-    }
-
-    @font-face {
-      font-family: "AirbnbCereal";
-      font-style: italic;
-      font-weight: 300;
-      font-display: fallback;
-      src: url("/static/fonts/AirbnbCereal_W_Bk.otf") format("opentype");
-    }
-
-    @font-face {
-      font-family: "AirbnbCereal";
+      font-family: "Manrope";
       font-style: normal;
       font-weight: 400;
-      font-display: fallback;
-      src: url("/static/fonts/AirbnbCereal_W_Bk.otf") format("opentype");
+      font-display: swap;
+      src: url("/static/fonts/manrope-400.woff2") format("woff2");
     }
 
     @font-face {
-      font-family: "AirbnbCereal";
-      font-style: italic;
-      font-weight: 400;
-      font-display: fallback;
-      src: url("/static/fonts/AirbnbCereal_W_Bk.otf") format("opentype");
-    }
-
-    @font-face {
-      font-family: "AirbnbCereal";
+      font-family: "Manrope";
       font-style: normal;
       font-weight: 500;
-      font-display: fallback;
-      src: url("/static/fonts/AirbnbCereal_W_Bk.otf") format("opentype");
+      font-display: swap;
+      src: url("/static/fonts/manrope-500.woff2") format("woff2");
     }
 
     @font-face {
-      font-family: "AirbnbCereal";
-      font-style: italic;
-      font-weight: 500;
-      font-display: fallback;
-      src: url("/static/fonts/AirbnbCereal_W_Bk.otf") format("opentype");
-    }
-
-    @font-face {
-      font-family: "AirbnbCereal";
+      font-family: "Manrope";
       font-style: normal;
       font-weight: 600;
-      font-display: fallback;
-      src: url("/static/fonts/AirbnbCereal_W_Md.otf") format("opentype");
+      font-display: swap;
+      src: url("/static/fonts/manrope-600.woff2") format("woff2");
     }
 
     @font-face {
-      font-family: "AirbnbCereal";
-      font-style: italic;
-      font-weight: 600;
-      font-display: fallback;
-      src: url("/static/fonts/AirbnbCereal_W_Bd.otf") format("opentype");
-    }
-
-    @font-face {
-      font-family: "AirbnbCereal";
+      font-family: "Manrope";
       font-style: normal;
       font-weight: 700;
-      font-display: fallback;
-      src: url("/static/fonts/AirbnbCereal_W_Bd.otf") format("opentype");
+      font-display: swap;
+      src: url("/static/fonts/manrope-700.woff2") format("woff2");
     }
 
     @font-face {
-      font-family: "AirbnbCereal";
-      font-style: italic;
-      font-weight: 700;
-      font-display: fallback;
-      src: url("/static/fonts/AirbnbCereal_W_Bd.otf") format("opentype");
-    }
-
-    @font-face {
-      font-family: "AirbnbCereal";
+      font-family: "Manrope";
       font-style: normal;
       font-weight: 800;
-      font-display: fallback;
-      src: url("/static/fonts/AirbnbCereal_W_Bd.otf") format("opentype");
-    }
-
-    @font-face {
-      font-family: "AirbnbCereal";
-      font-style: italic;
-      font-weight: 800;
-      font-display: fallback;
-      src: url("/static/fonts/AirbnbCereal_W_Bd.otf") format("opentype");
-    }
-
-    @font-face {
-      font-family: "AirbnbCereal";
-      font-style: normal;
-      font-weight: 900;
-      font-display: fallback;
-      src: url("/static/fonts/AirbnbCereal_W_Bd.otf") format("opentype");
-    }
-
-    @font-face {
-      font-family: "AirbnbCereal";
-      font-style: italic;
-      font-weight: 900;
-      font-display: fallback;
-      src: url("/static/fonts/AirbnbCereal_W_Bd.otf") format("opentype");
+      font-display: swap;
+      src: url("/static/fonts/manrope-800.woff2") format("woff2");
     }
   </style>
   <!--!script-->
@@ -183,7 +81,7 @@
 
          https://stripe.com/docs/stripe.js#including-stripejs
        -->
-  <script async src="https://js.stripe.com/v3/" crossorigin></script>
+  <script async src="https://js.stripe.com/v3/"></script>
   <script type="module" src="/src/entry-client.jsx"></script>
   <!--!preloadedStateScript-->
 

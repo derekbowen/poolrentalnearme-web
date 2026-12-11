@@ -30,16 +30,20 @@ const additionalChargeInitiate = require('./api/additional-charge-initiate');
 const additionalChargeConfirm = require('./api/additional-charge-confirm');
 const payouts = require('./api/payouts');
 const notifySignup = require('./api/notify-signup');
+const wizardLog = require('./api/wizard-log');
 const listingBookedDates = require('./api/listing-booked-dates');
 const icalFeed = require('./api/ical-feed');
 const icalLink = require('./api/ical-link');
 const icalRegenerate = require('./api/ical-regenerate');
 const calendarApplyExceptions = require('./api/calendar-apply-exceptions');
+const conversations = require('./api/conversations');
 const wizardTelemetry = require('./api/wizard-telemetry');
 const createVerificationSession = require('./api/create-verification-session');
 const checkVerificationStatus = require('./api/check-verification-status');
 
 const createUserWithIdp = require('./api/auth/createUserWithIdp');
+const healthBooking = require('./api/health-booking');
+const ceoApplication = require('./api/ceo-application');
 
 const { authenticateFacebook, authenticateFacebookCallback } = require('./api/auth/facebook');
 const { authenticateGoogle, authenticateGoogleCallback } = require('./api/auth/google');
@@ -72,6 +76,8 @@ router.use((req, res, next) => {
 
 // ================ API router endpoints: ================ //
 
+// Monitor probe: {ok} only, no configuration details (see api/health-booking.js).
+router.get('/health/booking', healthBooking);
 router.get('/initiate-login-as', initiateLoginAs);
 router.get('/login-as', loginAs);
 router.post('/transaction-line-items', transactionLineItems);
@@ -97,10 +103,18 @@ router.post('/sync-ical', bodyParser.json({ limit: '4kb' }), syncIcal);
 router.post('/additional-charge/request', bodyParser.json({ limit: '4kb' }), additionalChargeRequest);
 router.post('/additional-charge/initiate', bodyParser.json({ limit: '4kb' }), additionalChargeInitiate);
 router.post('/additional-charge/confirm', bodyParser.json({ limit: '4kb' }), additionalChargeConfirm);
+// Per-user conversation read state (the dashboard's "sent you a message").
+router.get('/conversations/unread', conversations.unread);
+router.post('/conversations/seen', conversations.seen);
 router.get('/payouts/summary', payouts.summary);
 router.get('/payouts/list', payouts.list);
 router.get('/payouts/activity', payouts.activity);
 router.post('/notify-signup', bodyParser.json({ limit: '2kb' }), notifySignup);
+// Operating CEO form (/operating-ceo): emails Derek + texts him. See api/ceo-application.js.
+router.post('/ceo-application', bodyParser.json({ limit: '48kb' }), ceoApplication);
+// Listing-wizard client-error beacon (uploads go browser->Sharetribe, so
+// failures are invisible server-side without this). grep WIZARD_LOG.
+router.post('/wizard-log', bodyParser.json({ limit: '4kb' }), wizardLog);
 
 // Host calendar: booked-date markers + per-day closed/hours enforcement.
 router.post('/listing-booked-dates', bodyParser.json({ limit: '2kb' }), listingBookedDates);

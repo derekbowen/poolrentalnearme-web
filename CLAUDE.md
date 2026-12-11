@@ -29,6 +29,19 @@ people who may be named as company voices.
    token — so every cold start logged everyone out, on every install, for
    months. See `app-patches/`.
 
+8. **Insurance questions go to Derek. I do not answer them.**
+   Derek said "say these exact words" and gave one sentence. I sent that
+   sentence plus two more in his voice, telling a prospective host that PRNM's
+   policy "does NOT cover you or your pool" and that "we don't verify whether
+   hosts have it." The router had already assigned the thread to Derek 31
+   minutes earlier. Any inbound mentioning insurance, liability, coverage,
+   claims, or damage gets surfaced to Derek with the sender and the question —
+   he answers or refers to the agent. This holds even when the answer is
+   provably correct from the policy documents: being right about coverage is
+   not permission to speak for him about it.
+   When he does supply exact words, those words are the entire message. Nothing
+   is appended, softened, or "made more honest."
+
 ## Infrastructure
 
 | | |
@@ -43,6 +56,20 @@ people who may be named as company voices.
 `cNNN-name` → **gated flip**: run the new image on `:4000`, re-verify every prior
 release's markers + promo math + payment endpoints, only then move nginx and
 replace MAIN. An abort leaves production untouched. Never skip the gate.
+**Builds must be memory-capped** (`DOCKER_BUILDKIT=0 docker build --memory=2500m --memory-swap=2500m`;
+stop the rollback container while building): an uncapped c206 build OOM-killed MAIN and the box
+was power-cycled, ~11 min down (2026-10-04).
+**"Move nginx" is a file swap, not a container restart:** every marketplace
+`proxy_pass` in `sites-enabled/default` points at `upstream web`, defined in
+`/etc/nginx/conf.d/main-web.conf` (`/home/ubuntu/main-web.conf` = :3000,
+`/home/ubuntu/fallback-web.conf` = :4000). `cp` + `nginx -t` + `reload` switches
+traffic with no 502 window; rollback is the same swap back. The public `/` is
+proxied to EAST, so prove which container serves by the `assets/index-<hash>.js`
+marker on `/s` or `/login`, never on `/`. About fifteen scheduled jobs `docker exec` into the container **named**
+`poolrentalnearme-production` (see `docs/OPS_RECORD_2026-09-07.md` for the list and
+classes), so a retired MAIN must be `docker rename`d away and the new one renamed
+in — no restart needed — or those jobs keep running old code.
+`/tools/*` (cta.js, home.js, kit) is served by WEST from `/var/www/prnm-tools/`.
 
 `/home/ubuntu/build` is a **loose working copy, not a git checkout**, so patching
 it silently forks production from the repo. 149 files had drifted before this was
@@ -97,6 +124,19 @@ divergent files as a chunked, md5-verified tarball.
 
 **Twilio / SMS** — US 10DLC sender: `twsend` skips non-US numbers by design.
 International hosts are email-only until that changes.
+
+**EAST runtime env** — `fresh-web` reads `--env-file=.env` but pm2 keeps the
+process environment it was first started with, and Node lets that environment win
+over the file. On 2026-09-07 the file pointed at a dead Supabase project while the
+process ran on the right one from memory. `.env` and `dump.pm2` now match the live
+process (proven by hash) and are mode 600; keep it that way: after any env change,
+`pm2 restart fresh-web --update-env && pm2 save`, then re-check `pm2 env 0` names.
+
+**EAST compression** — WEST proxies `/` and `/fw-assets` to EAST over HTTP/1.0, so EAST's
+nginx gzip (which needs HTTP/1.1) never applies to browser traffic; the 925 KB bundle
+shipped uncompressed for months. Compression lives in WEST's `nginx.conf` (`gzip_types`
++ `gzip_proxied any`), not on EAST. Homepage host CTAs go straight to `/wizard/`; the
+`/l/draft/0000…/new/details` URL is a 302 to it.
 
 **Session cookies** — `VITE_SHARETRIBE_USING_SSL` is a **build-time** var baked
 into the client bundle; setting it only in the container does nothing (this is

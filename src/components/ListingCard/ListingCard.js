@@ -13,6 +13,7 @@ import { ensureListing, ensureUser } from '../../util/data';
 import { richText } from '../../util/richText';
 import { propTypes } from '../../util/types';
 import { createSlug } from '../../util/urlHelpers';
+import { publicLocationLabel } from '../../util/address';
 
 import { AspectRatioWrapper, NamedLink, ResponsiveImage } from '../../components';
 import BookmarkButton from '../../extensions/wishlist/components/BookmarkButton/BookmarkButton';
@@ -58,19 +59,14 @@ const PriceMaybe = (props) => {
   const isBookable = isBookingProcessAlias(publicData?.transactionProcessAlias);
   const { formattedPrice, priceTitle } = priceData(priceWithBookingFee(price), config.currency, intl);
 
-  const shortenUnitType = (unitType) => {
-    switch (unitType) {
-      case 'hour':
-        return 'hr';
-      default:
-        return unitType;
-    }
-  };
-
   const priceValue = <span className={css.priceValue}>{formattedPrice}</span>;
+  // Pass the RAW unitType through: the perUnit message selects on the full word
+  // ("hour"), and the display short form ("/hr") lives inside the translation.
+  // (Previously we shortened to "hr" here, which fell through to the empty
+  // `other {}` branch and dropped the unit entirely — every card read bare.)
   const pricePerUnit = isBookable ? (
     <span className={css.perUnit}>
-      <FormattedMessage id="ListingCard.perUnit" values={{ unitType: shortenUnitType(publicData?.unitType) }} />
+      <FormattedMessage id="ListingCard.perUnit" values={{ unitType: publicData?.unitType }} />
     </span>
   ) : (
     ''
@@ -114,7 +110,17 @@ export const ListingCard = props => {
     setActiveListing,
     showAuthorInfo,
     currentLocation,
+    cardIndex,
   } = props;
+
+  // The first cards on the search page are the page's LCP candidates. The lazy
+  // loader defers their image up to 3s after render (loadAfterInitialRendering),
+  // which GSC measured as a 4.3s LCP on /s - so the top of the first page loads
+  // eagerly and the very first card asks the browser for priority.
+  const isAboveFold = typeof cardIndex === 'number' && cardIndex < 3;
+  const eagerImgProps = isAboveFold
+    ? { loading: 'eager', fetchPriority: cardIndex === 0 ? 'high' : 'auto' }
+    : null;
 
   const classes = classNames(rootClassName || css.root, className);
   const currentListing = ensureListing(listing);
@@ -199,21 +205,12 @@ export const ListingCard = props => {
       }
     : null;
 
-  const getCityFromLocation = () => {
-    const { address } = location;
-    const addressArray = address?.split(',');
-    if (!addressArray) return '';
-
-    if (addressArray?.length >= 3) {
-      return addressArray[addressArray.length - 3]?.trim();
-    }
-    if (addressArray?.length > 0) {
-      return addressArray[0]?.trim();
-    }
-    return null;
-  };
-
-  const city = location?.city || getCityFromLocation() || '';
+  // Was addressArray[length - 3]: the city for a four-part US address and the
+  // STREET for a three-part international one ("2 Gal Cres, Moorebank NSW 2170,
+  // Australia" -> "2 Gal Cres"). publicLocationLabel validates every candidate
+  // instead of trusting a position, and degrades to region/country/blank rather
+  // than ever printing a street. See src/util/address.test.js.
+  const city = publicLocationLabel(location);
   const guests = publicData?.guestallowed;
   const isInstantBooking = !!publicData?.isInstantBooking;
   const category = publicData?.categoryLevel2 || publicData?.categoryLevel1;
@@ -246,13 +243,24 @@ export const ListingCard = props => {
           {images.map((img, i) => (
             <div className={css.carouselSlide} key={img.id?.uuid || i}>
               {i > maxReached ? null : i === 0 ? (
-                <LazyImage
-                  rootClassName={css.rootForImage}
-                  alt={`${title} — photo 1`}
-                  image={img}
-                  variants={variants}
-                  sizes={renderSizes}
-                />
+                isAboveFold ? (
+                  <ResponsiveImage
+                    rootClassName={css.rootForImage}
+                    alt={`${title} — photo 1`}
+                    image={img}
+                    variants={variants}
+                    sizes={renderSizes}
+                    {...eagerImgProps}
+                  />
+                ) : (
+                  <LazyImage
+                    rootClassName={css.rootForImage}
+                    alt={`${title} — photo 1`}
+                    image={img}
+                    variants={variants}
+                    sizes={renderSizes}
+                  />
+                )
               ) : (
                 // Slides past the first only mount once the user reaches them, so eager-
                 // load them (the lazy loader leaves a transform-revealed slide blank).
@@ -268,6 +276,15 @@ export const ListingCard = props => {
           ))}
         </div>
       </div>
+    ) : isAboveFold ? (
+      <ResponsiveImage
+        rootClassName={css.rootForImage}
+        alt={title}
+        image={firstImage}
+        variants={variants}
+        sizes={renderSizes}
+        {...eagerImgProps}
+      />
     ) : (
       <LazyImage
         rootClassName={css.rootForImage}

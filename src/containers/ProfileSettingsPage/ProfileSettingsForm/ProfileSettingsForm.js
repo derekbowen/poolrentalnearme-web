@@ -1,4 +1,5 @@
 import React, { Component } from 'react';
+import { classifyApiError } from '../../../util/apiErrorDetails';
 import { compose } from 'redux';
 import { Field, Form as FinalForm } from 'react-final-form';
 import isEqual from 'lodash/isEqual';
@@ -250,9 +251,36 @@ class ProfileSettingsFormComponent extends Component {
               </div>
             );
 
+          // Surface WHICH field the API rejected, using our own localised
+          // strings. classifyApiError never returns backend text: it matches
+          // patterns and hands back translation keys plus an allowlisted field
+          // label, so a message about privateData can never echo a value back
+          // to the customer. Raw apiErrors stay in Redux for diagnostics.
+          const classified = updateProfileError ? classifyApiError(updateProfileError) : null;
           const submitError = updateProfileError ? (
             <div className={css.error}>
               <FormattedMessage id="ProfileSettingsForm.updateProfileFailed" />
+              {classified && classified.statusKey ? (
+                <div className={css.errorDetail}>
+                  <FormattedMessage id={classified.statusKey} />
+                </div>
+              ) : null}
+              {classified && classified.items.length > 0 ? (
+                <ul className={css.errorList}>
+                  {classified.items.map((item, i) => (
+                    <li key={`${item.labelKey || 'none'}-${item.messageKey}-${i}`}>
+                      <FormattedMessage
+                        id={item.messageKey}
+                        values={{
+                          field: item.labelKey
+                            ? intl.formatMessage({ id: item.labelKey })
+                            : 'none',
+                        }}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           ) : null;
 

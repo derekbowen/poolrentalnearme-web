@@ -52,6 +52,7 @@ import { H4, Page, NamedLink, NamedRedirect, LayoutSingleColumn, Heading } from 
 import TopbarContainer from '../TopbarContainer/TopbarContainer';
 import FooterContainer from '../FooterContainer/FooterContainer';
 import NotFoundPage from '../NotFoundPage/NotFoundPage';
+import { useSsrSignal } from '../../context/ssrSignalContext';
 
 import {
   sendInquiry,
@@ -70,6 +71,7 @@ import {
   handleSubmit,
   priceVariantsForSchemaMaybe,
   shortLocationLabel,
+  listingCanonicalPath,
 } from './ListingPage.shared';
 import SectionHero from './SectionHero';
 import SectionTextMaybe from './SectionTextMaybe';
@@ -80,6 +82,7 @@ import CustomListingFields from './CustomListingFields';
 import ShareButton from '../../components/ShareButton/ShareButton';
 
 import css from './ListingPage.module.css';
+import { corroboratedAdvantages } from '../../util/amenityClaims';
 
 const MIN_LENGTH_FOR_LONG_WORDS_IN_TITLE = 16;
 
@@ -90,6 +93,8 @@ export const ListingPageComponent = (props) => {
     props.inquiryModalOpenForListingId === props.params.id
   );
   const [imageCarouselOpen, setImageCarouselOpen] = useState(false);
+  // Server render only: lets this page tell the renderer its canonical path.
+  const ssrSignal = useSsrSignal();
 
   const {
     isAuthenticated,
@@ -197,13 +202,14 @@ export const ListingPageComponent = (props) => {
     listingType,
     transactionProcessAlias,
     unitType,
-    advantagesSelection = [],
     priceVariants,
     location: listingLocation,
   } = publicData;
 
-  const advantagesContent = advantages.filter((advantage) =>
-    advantagesSelection.includes(advantage.id)
+  // Only highlights the host's own poolAmenities confirm (util/amenityClaims.js).
+  const shownAdvantages = corroboratedAdvantages(publicData);
+  const advantagesContent = advantages.filter(advantage =>
+    shownAdvantages.includes(advantage.id)
   );
 
   if (!(listingType && transactionProcessAlias && unitType)) {
@@ -240,12 +246,19 @@ export const ListingPageComponent = (props) => {
   // Clean canonical listing URL for sharing — no query string, no hash, no
   // Google SERP redirect. This is what we hand to the native share sheet or
   // copy to the clipboard.
-  const shareUrl = `${config.marketplaceRootURL}${location.pathname}`;
+  // The listing's one public path, /l/<title slug>/<id>. Declared on the SSR
+  // signal so the server 301s /l/<id> and stale or wrong slugs here. Variants
+  // (draft, pending-approval) are owner views and keep their own URL.
+  const canonicalPath = isVariant ? null : listingCanonicalPath(currentListing);
+  if (ssrSignal && canonicalPath) {
+    ssrSignal.canonicalPath = canonicalPath;
+  }
+  const shareUrl = `${config.marketplaceRootURL}${canonicalPath || location.pathname}`;
 
   // Social/meta description leads with price + location so a texted or posted
   // link previews as "$X/… · City, ST — <description>" instead of raw copy.
   const cleanDescription = (description || '').replace(/\s+/g, ' ').trim();
-  const socialLead = [formattedPrice, shortLocationLabel(listingLocation?.address)]
+  const socialLead = [formattedPrice, shortLocationLabel(listingLocation)]
     .filter(Boolean)
     .join(' · ');
   const socialDescription = socialLead
@@ -299,7 +312,9 @@ export const ListingPageComponent = (props) => {
   // You could add reviews, sku, etc. into page schema
   // Read more about product schema
   // https://developers.google.com/search/docs/advanced/structured-data/product
-  const productURL = `${config.marketplaceRootURL}${location.pathname}${location.search}${location.hash}`;
+  const productURL = canonicalPath
+    ? `${config.marketplaceRootURL}${canonicalPath}`
+    : `${config.marketplaceRootURL}${location.pathname}${location.search}${location.hash}`;
   const currentStock = currentListing.currentStock?.attributes?.quantity || 0;
   const schemaAvailability = !currentListing.currentStock
     ? null
@@ -364,6 +379,7 @@ export const ListingPageComponent = (props) => {
   return (
     <Page
       title={schemaTitle}
+      canonicalPath={canonicalPath}
       scrollingDisabled={scrollingDisabled}
       author={authorDisplayName}
       description={socialDescription}

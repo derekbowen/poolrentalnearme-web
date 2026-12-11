@@ -15,6 +15,8 @@ import { authInfo } from './ducks/auth.duck';
 import appSettings from './config/settings';
 import * as apiUtils from './util/api';
 import { getSuperLoginAsUser } from './util/cookie';
+import ssrStatus from '../server/api-util/ssrStatus';
+import { createSsrSignal } from './context/ssrSignalContext';
 
 const extractHostedConfig = (configAssets) => {
   const configEntries = Object.entries(configAssets);
@@ -116,8 +118,26 @@ export const renderApp = async ({ options = {}, req, res, preventDataLoadingInSs
     const fetchRequest = createFetchRequest(req, res);
     context = await query(fetchRequest);
 
+    // c194: routes are resolved here, server-side, so this is the only place
+    // that knows whether the URL actually matched anything. The catch-all '*'
+    // route means context.statusCode is never 404, so the miss is detected from
+    // the matched leaf route's name and handed to the renderer via res.locals.
+    // Without this every unknown URL was served as HTTP 200 (a soft 404).
+    if (res && res.locals && ssrStatus.isNotFoundContext(context)) {
+      res.locals.ssrNotFound = true;
+    }
+
     translations = translationsRaw?.data || {};
     router = createStaticRouter(dataRoutes, context);
+  }
+
+  // Second not-found channel: a route that matched but rendered NotFoundPage
+  // anyway (missing listing, missing CMS asset, case-mismatched path). The
+  // page flips this object during render; the renderer reads it once the
+  // shell is ready. One object per request — never shared across renders.
+  const ssrSignal = createSsrSignal();
+  if (res && res.locals) {
+    res.locals.ssrSignal = ssrSignal;
   }
 
   return {
@@ -131,6 +151,7 @@ export const renderApp = async ({ options = {}, req, res, preventDataLoadingInSs
         router={router}
         context={context}
         routeConfig={routeConfig}
+        ssrSignal={ssrSignal}
       />,
       options
     ),

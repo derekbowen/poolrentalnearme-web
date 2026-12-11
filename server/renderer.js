@@ -5,6 +5,7 @@ import log from 'log';
 import path from 'node:path';
 import { types } from 'sharetribe-flex-sdk';
 import { createCriticalStyleStream, discoverProjectStyles } from 'used-styles';
+import ssrStatus from './api-util/ssrStatus';
 
 const STREAMING_TIMEOUT = 10000;
 const headClosingTag = '</head>';
@@ -89,9 +90,46 @@ async function render({ ssrServerEntry, htmlMarkup, res, req, nonce, error500HTM
       },
       // eslint-disable-next-line consistent-return
       async onShellReady() {
+        // c194: a route miss is only known once the router has matched, which
+        // happens inside renderApp; entry-server flags it on res.locals. A 500
+        // from onShellError still wins — resolveRenderStatus never downgrades
+        // it. A 404 must render the real NotFoundPage, so only a 500 gets the
+        // error shell below.
+        // Both channels: a router miss (set before render) and a matched
+        // route that rendered NotFoundPage (set during render — which is
+        // why this is read here, after the shell, and not earlier).
+        // An entity path whose id can never resolve (/l/x/abc, /l/l/x/y, /u/abc)
+        // renders a permanent loading shell, never NotFoundPage — decide it here.
+        if (ssrStatus.isMalformedEntityPath(req.path)) {
+          res.locals.ssrMalformed = true;
+        }
+        const notFound = ssrStatus.isNotFoundLocals(res.locals);
+        status = ssrStatus.resolveRenderStatus(status, notFound);
+        // A recognised page reached through an alternate spelling (uppercase,
+        // trailing slash, doubled slash) gets ONE 301 to its canonical path.
+        // Decided here, after the shell, so an unknown slug in an odd spelling
+        // is a plain 404 and never a redirect hop. Nothing has been written to
+        // the response yet, so the redirect is clean; the render stream is
+        // simply never piped and is aborted by the streaming timer.
+        // A listing reached by /l/<id> or a stale slug goes straight to its
+        // declared /l/<slug>/<id> path; that target is already lowercase and
+        // slash-free, so it is checked first to keep this to a single hop.
+        const redirectTo =
+          status === 200
+            ? ssrStatus.resolveListingRedirect(req, res.locals.ssrSignal, notFound) ||
+              ssrStatus.resolveCanonicalRedirect(req, notFound)
+            : null;
+        if (redirectTo) {
+          res.set('Cache-Control', 'public, max-age=86400');
+          res.redirect(301, redirectTo);
+          return;
+        }
         res.set({ 'Content-Type': 'text/html' });
+        if (status === 404) {
+          res.set('X-Robots-Tag', 'noindex, follow');
+        }
         res.status(status);
-        if (status !== 200) {
+        if (status === 500) {
           res.write(error500HTML);
           res.end();
         } else {

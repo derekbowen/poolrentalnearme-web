@@ -507,6 +507,18 @@ const sweepNudges = async () => {
   }
 };
 
+/**
+ * Turns a poll error into one stable line, naming the Sharetribe credentials
+ * on a 401/403 so a credentials outage is obvious from a single log line.
+ */
+const describePollError = e => {
+  const status = e?.status || e?.response?.status;
+  if (status === 401 || status === 403) {
+    return `Sharetribe Integration API returned HTTP ${status}: SHARETRIBE_INTEGRATION_SDK_CLIENT_ID/SECRET rejected or the marketplace is not active, no SMS will go out until it clears`;
+  }
+  return e?.message || String(e);
+};
+
 // ---- heartbeat alarm ----------------------------------------------------
 let alarmActive = false;
 const checkHeartbeat = async () => {
@@ -518,8 +530,13 @@ const checkHeartbeat = async () => {
     if ((stale || spiking) && !alarmActive && ALARM_PHONE) {
       alarmActive = true;
       const why = stale ? `no successful poll in >15 min` : `${hb.consecutive_failures} consecutive failures`;
-      await send({ phoneNumber: ALARM_PHONE, body: `⚠️ PRNM SMS notifier problem: ${why}. Check the poller.` }).catch(() => {});
-      log('ALARM sent:', why);
+      try {
+        await send({ phoneNumber: ALARM_PHONE, body: `⚠️ PRNM SMS notifier problem: ${why}. Check the poller.` });
+        log('ALARM sent:', why);
+      } catch (e) {
+        // The alarm rides Twilio too, so a Twilio outage silences it.
+        log('ALARM NOT DELIVERED:', why, '- Twilio error', e.code, e.message);
+      }
     } else if (!stale && !spiking) {
       alarmActive = false; // reset once healthy
     }
@@ -535,12 +552,24 @@ const startPoller = () => {
   }
   const al = allowlist();
   log(`starting. interval=${POLL_MS}ms, sms_enabled=${smsEnabled()}, payout_sms=${PAYOUT_SMS}, alarm=${ALARM_PHONE ? 'set' : 'unset'}, allowlist=${al.length ? `${al.length} number(s) (soft-launch)` : 'wide (all recipients)'}`);
+  // One log line when the poll starts failing or its error changes, and one on
+  // recovery, instead of the same error every 12 s tick.
+  let pollError = null;
   const tick = async () => {
     failuresThisCycle = 0;
     try {
       await pollOnce();
+      if (pollError) {
+        log(`poll RECOVERED after ${pollError.count} failed cycle(s) since ${pollError.since}: ${pollError.text}`);
+        pollError = null;
+      }
     } catch (e) {
-      log('poll cycle error', e.message);
+      const text = describePollError(e);
+      if (!pollError || pollError.text !== text) {
+        log(`poll FAILING: ${text} (next log line on change or recovery)`);
+        pollError = { text, since: new Date().toISOString(), count: 0 };
+      }
+      pollError.count++;
       await store.heartbeatFail(e.message);
     }
     if (failuresThisCycle) await store.heartbeatFail(`${failuresThisCycle} event failures`);

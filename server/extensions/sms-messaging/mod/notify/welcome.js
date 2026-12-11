@@ -168,6 +168,31 @@ const defer = async (id, dueAtIso) => {
   await rest(`${TABLE}?id=eq.${id}`, { method: 'PATCH', body: { status: ST_PENDING, due_at: dueAtIso }, prefer: 'return=minimal' });
 };
 
+const MAX_ATTEMPTS = Number(process.env.FOUNDER_WELCOME_MAX_ATTEMPTS || 6);
+const RETRY_BASE_MS = 5 * 60 * 1000;
+const RETRY_MAX_MS = 4 * 60 * 60 * 1000;
+
+/** Masks a phone number to its last 2 digits so logs never carry a full number. */
+const maskPhone = phone => `***${String(phone || '').slice(-2)}`;
+
+/**
+ * Counts this user's earlier failed welcome sends in sms_log. The queue table
+ * has no attempts column, and the audit log already records every failure.
+ * Returns MAX_ATTEMPTS when the count cannot be read, so a failed read stops
+ * the retries instead of letting them run unbounded.
+ */
+const countFailedAttempts = async userId => {
+  const r = await rest(
+    `sms_log?event_type=eq.founder_welcome&recipient_user_id=eq.${encodeURIComponent(userId)}&status=eq.failed&select=id&limit=${MAX_ATTEMPTS}`
+  );
+  if (!r.ok) {
+    await r.arrayBuffer().catch(() => null);
+    log('attempt count read failed', r.status, '- treating as max attempts');
+    return MAX_ATTEMPTS;
+  }
+  return (await r.json()).length;
+};
+
 const sendOne = async row => {
   const base = { event_type: 'founder_welcome', recipient_role: 'provider', recipient_user_id: row.user_id };
   // Belt & suspenders: never fire outside the daytime window.
@@ -217,10 +242,27 @@ const sendOne = async row => {
       await store.logOutcome({ ...base, phone, status: 'skipped_opted_out', error: '21610' });
       return;
     }
-    // Transient — leave for the next sweep (bounded retry via re-pending).
-    await defer(row.id, new Date(Date.now() + 5 * 60 * 1000).toISOString());
-    await store.logOutcome({ ...base, phone, status: 'failed', error: String(e.message || e).slice(0, 300) });
-    log('welcome FAILED', phone, e.message);
+    // Permanent Twilio rejections stop at once. 21211 = invalid 'To',
+    // 21614 = not a mobile number, 21408 = region not enabled.
+    const permanent = e && (e.code === 21211 || e.code === 21614 || e.code === 21408);
+    const errText = String(e.message || e).slice(0, 300);
+    if (permanent) {
+      await finish(row.id, 'failed_permanent');
+      await store.logOutcome({ ...base, phone, status: 'failed_permanent', error: errText });
+      log('welcome PERMANENTLY FAILED', maskPhone(phone), e.code, e.message);
+      return;
+    }
+    // Anything else retries with doubling backoff, up to MAX_ATTEMPTS in total.
+    const attempt = (await countFailedAttempts(row.user_id)) + 1;
+    await store.logOutcome({ ...base, phone, status: 'failed', error: errText });
+    if (attempt >= MAX_ATTEMPTS) {
+      await finish(row.id, 'failed_max_attempts');
+      log('welcome GAVE UP after', attempt, 'attempts', maskPhone(phone), e.code, e.message);
+      return;
+    }
+    const delayMs = Math.min(RETRY_BASE_MS * 2 ** (attempt - 1), RETRY_MAX_MS);
+    await defer(row.id, new Date(Date.now() + delayMs).toISOString());
+    log('welcome FAILED attempt', attempt, 'of', MAX_ATTEMPTS, maskPhone(phone), e.code, e.message);
   }
 };
 

@@ -150,6 +150,9 @@ async function render({ ssrServerEntry, htmlMarkup, res, req, nonce, error500HTM
 
   res.once('close', () => {
     clearTimeout(timer);
+    // A client disconnect closes the response before React is done; abort so the
+    // pending render is released now. A no-op once the stream has completed.
+    abort();
   });
 }
 

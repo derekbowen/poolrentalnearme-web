@@ -28,6 +28,14 @@ const rest = (path, { method = 'GET', body, prefer } = {}) => {
   });
 };
 
+// Runs a write whose response body we never use, and always reads it off so the
+// connection and its buffer are released instead of waiting on GC.
+const restDiscard = async (path, opts) => {
+  const r = await rest(path, opts);
+  await r.arrayBuffer().catch(() => null);
+  return r;
+};
+
 // ---- cursor -------------------------------------------------------------
 const getCursor = async () => {
   const r = await rest(`sms_poll_cursor?id=eq.${CURSOR_ID}&select=last_sequence_id`);
@@ -37,7 +45,7 @@ const getCursor = async () => {
 };
 
 const setCursor = async seq => {
-  const r = await rest(`sms_poll_cursor?id=eq.${CURSOR_ID}`, {
+  const r = await restDiscard(`sms_poll_cursor?id=eq.${CURSOR_ID}`, {
     method: 'PATCH',
     body: { last_sequence_id: seq, updated_at: new Date().toISOString() },
     prefer: 'return=minimal',
@@ -78,7 +86,7 @@ const logOutcome = async row => {
 
 // ---- heartbeat ----------------------------------------------------------
 const heartbeatOk = async () => {
-  await rest(`sms_heartbeat?id=eq.${HEARTBEAT_ID}`, {
+  await restDiscard(`sms_heartbeat?id=eq.${HEARTBEAT_ID}`, {
     method: 'PATCH',
     body: { last_ok_at: new Date().toISOString(), consecutive_failures: 0, last_error: null, updated_at: new Date().toISOString() },
     prefer: 'return=minimal',
@@ -90,7 +98,7 @@ const heartbeatFail = async errMsg => {
   try {
     const r = await rest(`sms_heartbeat?id=eq.${HEARTBEAT_ID}&select=consecutive_failures`);
     const cur = (await r.json())[0]?.consecutive_failures ?? 0;
-    await rest(`sms_heartbeat?id=eq.${HEARTBEAT_ID}`, {
+    await restDiscard(`sms_heartbeat?id=eq.${HEARTBEAT_ID}`, {
       method: 'PATCH',
       body: { consecutive_failures: cur + 1, last_error: String(errMsg).slice(0, 400), updated_at: new Date().toISOString() },
       prefer: 'return=minimal',

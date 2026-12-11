@@ -6,8 +6,7 @@ const { handleError, serialize, typeHandlers } = require('../../api-util/sdk');
 const CLIENT_ID = process.env.VITE_SHARETRIBE_SDK_CLIENT_ID;
 const CLIENT_SECRET = process.env.SHARETRIBE_SDK_CLIENT_SECRET;
 const TRANSIT_VERBOSE = process.env.VITE_SHARETRIBE_SDK_TRANSIT_VERBOSE === 'true';
-const { usingSSL } = require('../../api-util/secureCookies');
-const USING_SSL = usingSSL();
+const USING_SSL = process.env.VITE_SHARETRIBE_USING_SSL === 'true';
 const BASE_URL = process.env.VITE_SHARETRIBE_SDK_BASE_URL;
 
 const FACBOOK_APP_ID = process.env.VITE_FACEBOOK_APP_ID;

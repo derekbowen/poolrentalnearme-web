@@ -60,10 +60,7 @@ const PriceMaybe = (props) => {
   const { formattedPrice, priceTitle } = priceData(priceWithBookingFee(price), config.currency, intl);
 
   const priceValue = <span className={css.priceValue}>{formattedPrice}</span>;
-  // Pass the RAW unitType through: the perUnit message selects on the full word
-  // ("hour"), and the display short form ("/hr") lives inside the translation.
-  // (Previously we shortened to "hr" here, which fell through to the empty
-  // `other {}` branch and dropped the unit entirely — every card read bare.)
+  // Raw unitType through; the short form ("/hr") lives in the translation.
   const pricePerUnit = isBookable ? (
     <span className={css.perUnit}>
       <FormattedMessage id="ListingCard.perUnit" values={{ unitType: publicData?.unitType }} />

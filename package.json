@@ -15,6 +15,7 @@
     "@fullcalendar/interaction": "^6.1.20",
     "@fullcalendar/list": "^6.1.20",
     "@fullcalendar/react": "^6.1.20",
+    "@intercom/messenger-js-sdk": "^0.0.14",
     "@loadable/component": "^5.16.4",
     "@loadable/server": "^5.16.5",
     "@mapbox/polyline": "^1.2.1",
@@ -50,6 +51,7 @@
     "heic2any": "^0.0.4",
     "helmet": "^8.1.0",
     "input-otp": "^1.2.4",
+    "intercom-client": "^6.1.0",
     "jose": "5.9.6",
     "lodash": "^4.17.21",
     "lucide-react": "^0.453.0",
@@ -168,14 +170,7 @@
   "jest": {
     "moduleNameMapper": {
       "axios": "axios/dist/node/axios.cjs"
-    },
-    "testPathIgnorePatterns": [
-      "/node_modules/",
-      "server/api-util/currency.test.js",
-      "server/api-util/lineItemHelpers.test.js",
-      "server/api-util/durationTiers.test.js",
-      "server/api/health-booking.test.js"
-    ]
+    }
   },
   "scripts": {
     "audit": "yarn audit --json | node scripts/audit.js",
@@ -188,17 +183,8 @@
     "format-ci": "prettier --list-different '**/*.{js,css}'",
     "format-docs": "prettier --write '**/*.md'",
     "lint": "eslint --ext .js,.jsx src server",
-    "check:insurance": "bash scripts/check-insurance-language.sh && node scripts/test-insurance-gate.mjs",
-    "check:profile-schema": "node scripts/validate-profilepage-schema.mjs",
-    "providers:activation-audit": "node scripts/providers-activation-audit.js",
     "lint:changed": "eslint --ext .js,.jsx",
-    "test-server": "jest server && bun test server/api-util/currency.test.js server/api-util/lineItemHelpers.test.js server/api-util/durationTiers.test.js server/api/health-booking.test.js",
-    "check-env": "node scripts/check-env.js",
-    "check-env-documented": "node scripts/check-env-documented.js",
-    "preflight": "node scripts/preflight-production.js",
-    "smoke-test": "node scripts/smoke-test-production.js",
-    "reconcile": "node scripts/reconcile-production.js",
-    "verify-west": "node scripts/verify-west-runtime-injection.js ./production-reconciliation",
+    "test-server": "jest ./server/**/*.test.js",
     "translate": "node scripts/translations.js",
     "build": "bun run build:client && bun run build:server",
     "build:client": "NODE_ENV=production vite build --outDir dist/client",

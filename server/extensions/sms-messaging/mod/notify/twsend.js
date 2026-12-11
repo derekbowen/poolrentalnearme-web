@@ -7,6 +7,8 @@ const { senderPhoneNumber } = require('extensions/common/config/sms');
 
 const MSID = process.env.TWILIO_MESSAGING_SERVICE_SID;
 
+let isTwilioAuthDown = false;
+
 const twsend = async ({ body, phoneNumber }) => {
   if (!body || !phoneNumber) return null;
   // Platform SMS is US-only (US 10DLC sender). International numbers must not
@@ -17,7 +19,22 @@ const twsend = async ({ body, phoneNumber }) => {
   const opts = MSID
     ? { body, to: phoneNumber, messagingServiceSid: MSID }
     : { body, to: phoneNumber, from: senderPhoneNumber };
-  return twilioClient.messages.create(opts);
+  try {
+    const msg = await twilioClient.messages.create(opts);
+    if (isTwilioAuthDown) {
+      console.log('[twsend] Twilio credentials accepted again, sends resumed');
+      isTwilioAuthDown = false;
+    }
+    return msg;
+  } catch (e) {
+    // 20003 = Twilio rejected the account credentials: every send fails until
+    // someone fixes the account, so say so once rather than per message.
+    if (e && e.code === 20003 && !isTwilioAuthDown) {
+      console.log('[twsend] TWILIO AUTH FAILED (20003): TWILIO_ACCOUNT_SID/AUTH_TOKEN rejected or the account is suspended, no SMS will go out until it clears');
+      isTwilioAuthDown = true;
+    }
+    throw e;
+  }
 };
 
 module.exports = twsend;

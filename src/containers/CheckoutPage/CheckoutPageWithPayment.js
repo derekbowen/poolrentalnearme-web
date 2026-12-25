@@ -251,7 +251,6 @@ const recordBooking = (orderId, { pageData, speculatedTransaction, config }) =>
     orderId,
     listing: pageData?.listing,
     transaction: pricedTransaction(pageData?.transaction, speculatedTransaction),
-    promoCode: pageData?.orderData?.promoCode,
     rootURL: config.marketplaceRootURL,
   });
 

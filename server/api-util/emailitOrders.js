@@ -7,8 +7,8 @@
  * Off unless EMAILIT_ORDERS_API_KEY is set. Use an "Events Only" key: it can write
  * orders but can't read anything or send email.
  *
- * Called by the SMS poller for each transaction event. It never throws, so an
- * Emailit problem can't delay or drop a text message.
+ * The SMS poller queues each transaction event here and doesn't wait for it, so a
+ * slow or broken Emailit can't delay a text message.
  */
 const Decimal = require('decimal.js');
 const { unitDivisor } = require('./currency');
@@ -16,6 +16,10 @@ const T = require('../extensions/sms-messaging/config/events');
 
 const ORDERS_ENDPOINT = 'https://api.emailit.com/v2/orders';
 const TIMEOUT_MS = 5000;
+// A lost cancel would count as revenue for good, so keep trying for about 10 minutes.
+// Waiting jobs live in memory: a restart drops them.
+const MAX_ATTEMPTS = 20;
+const RETRY_DELAY_MS = 30 * 1000;
 // An older event is a backlog being replayed. Creating an order from one would
 // count as a new sale today and could start a "Placed an order" automation.
 const MAX_NEW_ORDER_AGE_MS = 24 * 60 * 60 * 1000;
@@ -36,6 +40,7 @@ const STATUS_BY_TRANSITION = {
   [T.TRANSITION_OPERATOR_DECLINE_WITHOUT_PAYMENT]: 'canceled',
   'transition/operator-decline': 'canceled',
   [T.TRANSITION_EXPIRE]: 'canceled',
+  'transition/expire-no-payment': 'canceled',
   [T.TRANSITION_CANCEL]: 'canceled',
   [T.TRANSITION_COMPLETE]: 'fulfilled',
   [T.TRANSITION_OPERATOR_COMPLETE]: 'fulfilled',
@@ -45,9 +50,9 @@ const isOn = () => !!process.env.EMAILIT_ORDERS_API_KEY;
 
 /** The order status a transition leads to, or null if it doesn't change the order. */
 const orderStatusFor = (resource) => {
-  const { lastTransition, processName = '' } = resource?.attributes || {};
-  // Additional charges reuse the booking transition names but are not bookings
-  if (processName.startsWith('additional-charge')) return null;
+  const { lastTransition, processName } = resource?.attributes || {};
+  // Other processes (additional charges, purchases) reuse these names with other meanings
+  if (processName !== 'default-booking') return null;
   return STATUS_BY_TRANSITION[lastTransition] || null;
 };
 
@@ -87,11 +92,16 @@ const post = async (url, body) => {
   return res.status;
 };
 
+const isTemporary = (code) => code === 429 || code >= 500;
+
 /**
- * @param {Object} resource the transaction from a transaction/transitioned event
- * @param {Function} loadTransaction resolves to { tx, txId, listing, customer }
- * @param {Function} isTestAccount true for our own probe accounts
- * @returns {Promise<string>} what happened, for the log and the tests
+ * @param {Object} job
+ * @param {Object} job.resource the transaction from the event
+ * @param {Function} job.loadTransaction resolves to { tx, txId, listing, customer }
+ * @param {Function} job.isTestAccount true for our own probe accounts
+ * @param {Function} job.log
+ * @param {number} [job.retryDelayMs] wait between tries, for the tests
+ * @returns {Promise<string>} what happened. 'retry' means it may work later. Never throws.
  */
 const syncOrder = async ({ resource, loadTransaction, isTestAccount, log = () => {} }) => {
   try {
@@ -99,13 +109,15 @@ const syncOrder = async ({ resource, loadTransaction, isTestAccount, log = () =>
     if (!status) return 'ignored';
     const txId = resource.id.uuid;
 
+    const failed = (code) => {
+      log('emailit order refused', txId, status, code);
+      return isTemporary(code) ? 'retry' : 'refused';
+    };
+
     if (status !== 'placed') {
       const code = await post(`${ORDERS_ENDPOINT}/${encodeURIComponent(txId)}`, { status });
       if (code < 400) return 'updated';
-      if (code !== 404) {
-        log('emailit order update refused', txId, status, code);
-        return 'refused';
-      }
+      if (code !== 404) return failed(code);
       // Emailit doesn't have this order. Only an accepted booking is worth adding.
       if (status !== 'paid') return 'unknown-order';
     }
@@ -116,15 +128,36 @@ const syncOrder = async ({ resource, loadTransaction, isTestAccount, log = () =>
     const r = await loadTransaction();
     if (!r.customer || !r.listing || isTestAccount(r.customer)) return 'ignored';
     const code = await post(ORDERS_ENDPOINT, orderPayload(r, status));
-    if (code >= 400) {
-      log('emailit order refused', txId, status, code);
-      return 'refused';
-    }
-    return 'created';
+    return code < 400 ? 'created' : failed(code);
   } catch (e) {
     log('emailit order sync failed', e.message);
-    return 'failed';
+    return 'retry';
   }
 };
 
-module.exports = { syncOrder, orderStatusFor, orderPayload };
+const syncWithRetries = async (job, attempt = 1) => {
+  const result = await syncOrder(job);
+  if (result !== 'retry') return result;
+  if (attempt >= MAX_ATTEMPTS) {
+    job.log('emailit order given up', job.resource.id.uuid, job.resource.attributes.lastTransition);
+    return 'given-up';
+  }
+  await new Promise((resolve) => {
+    setTimeout(resolve, job.retryDelayMs ?? RETRY_DELAY_MS);
+  });
+  return syncWithRetries(job, attempt + 1);
+};
+
+let queue = Promise.resolve();
+
+/**
+ * Sync in the background, one job at a time, so an order's changes arrive in order.
+ * The returned promise is for the tests: the poller must not wait for it.
+ */
+const queueOrderSync = (job) => {
+  if (!isOn() || !orderStatusFor(job.resource)) return Promise.resolve('ignored');
+  queue = queue.then(() => syncWithRetries(job));
+  return queue;
+};
+
+module.exports = { queueOrderSync, syncOrder, orderStatusFor };

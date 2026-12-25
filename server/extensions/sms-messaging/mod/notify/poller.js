@@ -13,7 +13,7 @@ const { buildMessage } = require('./messages');
 const { isTestAccount } = require('./exclude');
 const welcome = require('./welcome'); // Founder Welcome Text (host-signup SMS)
 const swimplyResync = require('./swimply-resync'); // auto re-sync of host Swimply iCal feeds
-const { syncOrder } = require('api-util/emailitOrders');
+const { queueOrderSync } = require('api-util/emailitOrders');
 
 const POLL_MS = Number(process.env.SMS_POLL_INTERVAL_MS || 12000);
 const HEARTBEAT_STALE_MS = 15 * 60 * 1000;
@@ -252,9 +252,10 @@ const processMessage = async (seq, resource) => {
   }
 };
 
-// Report the booking to Emailit as an order (off unless EMAILIT_ORDERS_API_KEY is set)
-const syncEmailitOrder = resource =>
-  syncOrder({
+// Report the booking to Emailit as an order (off unless EMAILIT_ORDERS_API_KEY is set).
+// Runs in the background: never await it, or a slow Emailit delays the next text.
+const queueEmailitOrder = resource =>
+  queueOrderSync({
     resource,
     isTestAccount,
     log,
@@ -304,9 +305,9 @@ const pollOnce = async () => {
     }
     cursor = Math.max(cursor, seq);
     await store.setCursor(cursor); // advance per-event so a crash never re-blasts
-    // After the texts and the cursor, so Emailit can never delay or repeat a text
-    if (ev.attributes.eventType === 'transaction/transitioned') {
-      await syncEmailitOrder(ev.attributes.resource);
+    // initiated too: a request to a host without Stripe starts with transition/request
+    if (ev.attributes.eventType.startsWith('transaction/')) {
+      queueEmailitOrder(ev.attributes.resource);
     }
   }
   await store.heartbeatOk();

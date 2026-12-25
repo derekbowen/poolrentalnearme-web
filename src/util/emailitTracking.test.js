@@ -103,15 +103,31 @@ describe('emailitTracking', () => {
       orderId: new UUID('tx-1'),
       listing,
       transaction,
-      promoCode: 'welcome10',
       rootURL: ROOT,
     });
-    expect(order).toMatchObject({
-      id: 'tx-1',
-      total: 80.5,
-      currency: 'USD',
-      coupon_codes: ['WELCOME10'],
-    });
+    expect(order).toMatchObject({ id: 'tx-1', total: 80.5, currency: 'USD' });
+    expect(order).not.toHaveProperty('coupon_codes');
+  });
+
+  it('sends a promo code only when it lowered the price', () => {
+    const order = (lineItems) =>
+      purchasePayload({
+        orderId: new UUID('tx-1'),
+        listing,
+        transaction: {
+          attributes: {
+            ...transaction.attributes,
+            lineItems,
+            protectedData: { promoCodeUsed: 'WELCOME10' },
+          },
+        },
+        rootURL: ROOT,
+      });
+    expect(order([{ code: 'line-item/hour' }])).not.toHaveProperty('coupon_codes');
+    expect(
+      order([{ code: 'line-item/hour' }, { code: 'line-item/promo-discount', reversal: false }])
+        .coupon_codes
+    ).toEqual(['WELCOME10']);
   });
 
   it('loads the script once', () => {
@@ -124,20 +140,36 @@ describe('emailitTracking', () => {
 
   it('identifies each person once and forgets them after sign-out', () => {
     const { sent, stored } = setBrowser();
+    // What Emailit's own script stores when it runs the command
+    const emailitStored = (identity) => {
+      stored['emailit:identity'] = JSON.stringify(identity);
+    };
     syncEmailitIdentity(null);
     expect(sent()).toEqual([]);
-    syncEmailitIdentity(user('ann'));
-    syncEmailitIdentity(user('ann'));
+
+    syncEmailitIdentity(user('Ann'));
+    emailitStored({ email: 'ann@example.org' });
+    syncEmailitIdentity(user('Ann'));
+    expect(sent()).toEqual([['identify', { email: 'ann@example.org' }]]);
+
     syncEmailitIdentity(user('bob'));
+    expect(sent().slice(1)).toEqual([['reset'], ['identify', { email: 'bob@example.org' }]]);
+  });
+
+  it('forgets the last person on the next page if the first reset was lost', () => {
+    const { sent, stored } = setBrowser();
+    stored['emailit:identity'] = JSON.stringify({ email: 'ann@example.org' });
     syncEmailitIdentity(null);
+    // The page closed before Emailit's script ran, so Ann is still stored
     syncEmailitIdentity(null);
-    expect(sent()).toEqual([
-      ['identify', { email: 'ann@example.org' }],
-      ['reset'],
-      ['identify', { email: 'bob@example.org' }],
-      ['reset'],
-    ]);
-    expect(stored).toEqual({});
+    expect(sent()).toEqual([['reset'], ['reset']]);
+  });
+
+  it('leaves a signed-out visitor from an email link recognised', () => {
+    const { sent, stored } = setBrowser();
+    stored['emailit:identity'] = JSON.stringify({ eit: 'signed' });
+    syncEmailitIdentity(null);
+    expect(sent()).toEqual([]);
   });
 
   it('never throws into checkout', () => {

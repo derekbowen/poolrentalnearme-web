@@ -1,4 +1,4 @@
-const { syncOrder, orderStatusFor } = require('./emailitOrders');
+const { queueOrderSync, syncOrder, orderStatusFor } = require('./emailitOrders');
 
 const realFetch = global.fetch;
 const NOW = new Date().toISOString();
@@ -90,6 +90,7 @@ describe('emailitOrders', () => {
     ['transition/operator-accept', 'paid'],
     ['transition/decline', 'canceled'],
     ['transition/expire', 'canceled'],
+    ['transition/expire-no-payment', 'canceled'],
     ['transition/cancel', 'canceled'],
     ['transition/complete', 'fulfilled'],
   ])('%s only changes the status to %s', async (transition, status) => {
@@ -120,12 +121,12 @@ describe('emailitOrders', () => {
     expect(accept.calls.length).toBe(1);
   });
 
-  it('ignores inquiries, unknown transitions and additional charges', () => {
+  it('ignores inquiries, unknown transitions and other processes', () => {
     expect(orderStatusFor(resource('transition/inquire'))).toBe(null);
     expect(orderStatusFor(resource('transition/request-payment'))).toBe(null);
-    expect(
-      orderStatusFor(resource('transition/confirm-payment', { processName: 'additional-charge' }))
-    ).toBe(null);
+    ['additional-charge', 'default-purchase', undefined].forEach((processName) => {
+      expect(orderStatusFor(resource('transition/request', { processName }))).toBe(null);
+    });
   });
 
   it('ignores our own test accounts', async () => {
@@ -138,13 +139,67 @@ describe('emailitOrders', () => {
 
   it('never throws, and never logs the guest email', async () => {
     const down = await run(resource('transition/confirm-payment'), [new Error('timeout')]);
-    expect(down.result).toBe('failed');
+    expect(down.result).toBe('retry');
+    const busy = await run(resource('transition/decline'), [503]);
+    expect(busy.result).toBe('retry');
     const refused = await run(resource('transition/confirm-payment'), [403]);
     expect(refused.result).toBe('refused');
-    const broken = await run(resource('transition/confirm-payment'), [201], { tx: null });
-    expect(broken.result).toBe('failed');
-    const logs = [...down.logs, ...refused.logs, ...broken.logs];
+    const logs = [...down.logs, ...busy.logs, ...refused.logs];
     expect(logs.length).toBe(3);
     expect(logs.join(' ')).not.toMatch(/guest@example/);
+  });
+
+  describe('queue', () => {
+    // codes: the HTTP status of each request, in order. The last one repeats.
+    const queueAll = async (transitions, codes) => {
+      const calls = [];
+      global.fetch = async (url, init) => {
+        const code = codes[Math.min(calls.length, codes.length - 1)];
+        calls.push(JSON.parse(init.body).status);
+        return { status: code, text: async () => '{}' };
+      };
+      const logs = [];
+      const results = await Promise.all(
+        transitions.map((t) =>
+          queueOrderSync({
+            resource: resource(t),
+            isTestAccount: () => false,
+            loadTransaction: async () => loaded,
+            log: (...a) => logs.push(a.join(' ')),
+            retryDelayMs: 0,
+          })
+        )
+      );
+      return { calls, results, logs };
+    };
+
+    it('retries a failed cancel, and keeps the changes to a booking in order', async () => {
+      const { calls, results } = await queueAll(
+        ['transition/confirm-payment', 'transition/decline'],
+        [503, 201, 429, 200]
+      );
+      expect(calls).toEqual(['placed', 'placed', 'canceled', 'canceled']);
+      expect(results).toEqual(['created', 'updated']);
+    });
+
+    it('gives up in the end and carries on with the next booking', async () => {
+      const { calls, results, logs } = await queueAll(['transition/decline'], [503]);
+      expect(results).toEqual(['given-up']);
+      expect(calls).toHaveLength(20);
+      expect(logs[logs.length - 1]).toMatch(/given up tx-1 transition\/decline/);
+      expect((await queueAll(['transition/decline'], [200])).results).toEqual(['updated']);
+    });
+
+    it('returns at once, before Emailit answers', () => {
+      let answered = false;
+      global.fetch = async () => {
+        answered = true;
+        return { status: 200, text: async () => '{}' };
+      };
+      const job = { resource: resource('transition/decline'), log: () => {} };
+      const pending = queueOrderSync(job);
+      expect(answered).toBe(false);
+      return pending;
+    });
   });
 });

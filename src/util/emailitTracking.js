@@ -14,7 +14,8 @@ import { getSuperLoginAsUser } from './cookie';
 import { createSlug } from './urlHelpers';
 
 const SCRIPT_ID = 'emailit-tracking';
-const IDENTIFIED_USER_KEY = 'prnm:emailitUser';
+// Where Emailit's script keeps the visitor: { email } once signed in, { eit } from an email link
+const EMAILIT_IDENTITY_KEY = 'emailit:identity';
 const MAIN_SITE_HOST = /(^|\.)poolrentalnearme\.com$/;
 
 const trackingKey = () => import.meta.env.VITE_EMAILIT_TRACKING_KEY || null;
@@ -128,19 +129,29 @@ export const cartPayload = (listing, transaction, rootURL) => {
   });
 };
 
-export const purchasePayload = ({ orderId, listing, transaction, promoCode, rootURL }) => {
+// The code that lowered the price. What the guest typed may have been expired or wrong.
+const appliedPromoCode = (transaction) => {
+  const { lineItems = [], protectedData } = transaction.attributes;
+  const hasDiscount = lineItems.some(
+    (li) => li.code === 'line-item/promo-discount' && !li.reversal
+  );
+  return (hasDiscount && protectedData?.promoCodeUsed?.trim()) || null;
+};
+
+export const purchasePayload = ({ orderId, listing, transaction, rootURL }) => {
   const payinTotal = transaction?.attributes?.payinTotal;
   if (!orderId?.uuid || !listing?.id || !payinTotal) {
     return null;
   }
   const total = convertMoneyToNumber(payinTotal);
+  const promoCode = appliedPromoCode(transaction);
   return withoutEmpty({
     // The server sends later changes to the same order (server/api-util/emailitOrders.js)
     id: orderId.uuid,
     total,
     currency: payinTotal.currency,
     items: [bookingItem(listing, total, rootURL)],
-    coupon_codes: promoCode ? [String(promoCode).toUpperCase()] : null,
+    coupon_codes: promoCode ? [promoCode] : null,
   });
 };
 
@@ -148,23 +159,18 @@ export const purchasePayload = ({ orderId, listing, transaction, promoCode, root
 
 /**
  * Tell Emailit who is browsing, and forget the last person after they sign out.
- * Only an identity set here is forgotten: a visitor Emailit recognised from an
- * email link stays recognised.
+ * Compares with what Emailit's script has stored, not with a note of our own: a
+ * command lost because the page closed too early is then sent again on the next page.
+ * A visitor known only from an email link has no stored email and is left alone.
  */
 export const syncEmailitIdentity = (currentUser) =>
   quietly(() => {
     if (!isEmailitTrackingOn()) return;
-    const userId = currentUser?.id?.uuid || null;
-    const email = currentUser?.attributes?.email || null;
-    const identified = window.localStorage.getItem(IDENTIFIED_USER_KEY);
-    if (identified && identified !== userId) {
-      send('reset');
-      window.localStorage.removeItem(IDENTIFIED_USER_KEY);
-    }
-    if (userId && email && identified !== userId) {
-      send('identify', { email });
-      window.localStorage.setItem(IDENTIFIED_USER_KEY, userId);
-    }
+    const email = currentUser?.attributes?.email?.trim().toLowerCase() || null;
+    const stored = JSON.parse(window.localStorage.getItem(EMAILIT_IDENTITY_KEY))?.email || null;
+    if (stored === email) return;
+    if (stored) send('reset');
+    if (email) send('identify', { email });
   });
 
 export const trackListingView = (listing, rootURL) =>

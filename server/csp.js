@@ -68,6 +68,9 @@ const defaultDirectives = {
     '*.sentry.io',
     '*.stripe.com',
 
+    // Emailit shop tracking (src/util/emailitTracking.js)
+    'https://api.emailit.com',
+
     'connect.facebook.net',
   ],
   fontSrc: [self, data, 'assets-sharetribecom.sharetribe.com', 'fonts.gstatic.com'],
@@ -126,6 +129,8 @@ const defaultDirectives = {
     'www.googleadservices.com',
     '*.g.doubleclick.net',
     'js.stripe.com',
+    // Emailit shop tracking (src/util/emailitTracking.js)
+    'https://js.emailit.com',
     // Plausible analytics
     'plausible.io',
 

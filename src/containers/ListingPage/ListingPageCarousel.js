@@ -59,6 +59,7 @@ import {
 } from '../../components';
 
 // Related components and modules
+import { EmailitListingView } from '../../components/EmailitTracking/EmailitTracking';
 import TopbarContainer from '../TopbarContainer/TopbarContainer';
 import FooterContainer from '../FooterContainer/FooterContainer';
 import NotFoundPage from '../NotFoundPage/NotFoundPage';
@@ -552,6 +553,7 @@ export const ListingPageComponent = (props) => {
         },
       }}
     >
+      <EmailitListingView listing={currentListing} />
       <LayoutSingleColumn className={css.pageRoot} topbar={topbar} footer={<FooterContainer />}>
         <div className={css.contentWrapperForProductLayout}>
           <div className={css.mainColumnForProductLayout}>

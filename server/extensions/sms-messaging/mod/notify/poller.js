@@ -13,6 +13,7 @@ const { buildMessage } = require('./messages');
 const { isTestAccount } = require('./exclude');
 const welcome = require('./welcome'); // Founder Welcome Text (host-signup SMS)
 const swimplyResync = require('./swimply-resync'); // auto re-sync of host Swimply iCal feeds
+const { syncOrder } = require('api-util/emailitOrders');
 
 const POLL_MS = Number(process.env.SMS_POLL_INTERVAL_MS || 12000);
 const HEARTBEAT_STALE_MS = 15 * 60 * 1000;
@@ -251,6 +252,21 @@ const processMessage = async (seq, resource) => {
   }
 };
 
+// Report the booking to Emailit as an order (off unless EMAILIT_ORDERS_API_KEY is set)
+const syncEmailitOrder = resource =>
+  syncOrder({
+    resource,
+    isTestAccount,
+    log,
+    loadTransaction: async () =>
+      resolveTx(
+        await integrationSdk.transactions.show(
+          { id: resource.id.uuid, include: ['listing', 'customer'] },
+          { allowRawResponse: true }
+        )
+      ),
+  });
+
 let failuresThisCycle = 0;
 
 const pollOnce = async () => {
@@ -288,6 +304,10 @@ const pollOnce = async () => {
     }
     cursor = Math.max(cursor, seq);
     await store.setCursor(cursor); // advance per-event so a crash never re-blasts
+    // After the texts and the cursor, so Emailit can never delay or repeat a text
+    if (ev.attributes.eventType === 'transaction/transitioned') {
+      await syncEmailitOrder(ev.attributes.resource);
+    }
   }
   await store.heartbeatOk();
   if (events.length) log(`processed ${events.length} event(s), cursor=${cursor}`);

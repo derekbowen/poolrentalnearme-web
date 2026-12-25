@@ -49,6 +49,7 @@ import { initializeCardPaymentData } from '../../ducks/stripe.duck';
 import { H4, Page, NamedLink, NamedRedirect, LayoutSingleColumn, Heading } from '../../components';
 
 // Related components and modules
+import { EmailitListingView } from '../../components/EmailitTracking/EmailitTracking';
 import TopbarContainer from '../TopbarContainer/TopbarContainer';
 import FooterContainer from '../FooterContainer/FooterContainer';
 import NotFoundPage from '../NotFoundPage/NotFoundPage';
@@ -402,6 +403,7 @@ export const ListingPageComponent = (props) => {
         },
       }}
     >
+      <EmailitListingView listing={currentListing} />
       <LayoutSingleColumn className={css.pageRoot} topbar={topbar} footer={<FooterContainer />}>
         <SectionHero
           title={title}

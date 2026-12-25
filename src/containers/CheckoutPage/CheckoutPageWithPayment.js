@@ -7,11 +7,13 @@ import { isValidCurrencyForTransactionProcess } from '../../util/fieldHelpers';
 import { LINE_ITEM_HOUR, DATE_TYPE_DATE, DATE_TYPE_DATETIME } from '../../util/types';
 import { ensureTransaction } from '../../util/data';
 import { createSlug } from '../../util/urlHelpers';
+import { trackBooking } from '../../util/emailitTracking';
 import { isTransactionInitiateListingNotFoundError } from '../../util/errors';
 import { getProcess, isBookingProcessAlias } from '../../transactions/transaction';
 
 // Import shared components
 import { H3, H4, NamedLink, OrderBreakdown, Page } from '../../components';
+import { EmailitCheckout } from '../../components/EmailitTracking/EmailitTracking';
 
 import {
   bookingDatesMaybe,
@@ -238,6 +240,21 @@ export const loadInitialDataForStripePayments = ({
   fetchSpeculatedTransactionIfNeeded(orderParams, pageData, fetchSpeculatedTransaction);
 };
 
+// The transaction with the price the guest agreed to: an existing one that already
+// has line items (a host's package deal, or a payment being resumed), or the
+// speculated one.
+const pricedTransaction = (existing, speculated) =>
+  existing?.attributes?.lineItems?.length > 0 ? existing : speculated;
+
+const recordBooking = (orderId, { pageData, speculatedTransaction, config }) =>
+  trackBooking({
+    orderId,
+    listing: pageData?.listing,
+    transaction: pricedTransaction(pageData?.transaction, speculatedTransaction),
+    promoCode: pageData?.orderData?.promoCode,
+    rootURL: config.marketplaceRootURL,
+  });
+
 const handleSubmit = async (values, process, props, stripe, submitting, setSubmitting) => {
   if (submitting) {
     return;
@@ -342,6 +359,7 @@ const handleSubmit = async (values, process, props, stripe, submitting, setSubmi
         };
 
         setOrderPageInitialValues(initialValues, routeConfiguration, dispatch);
+        recordBooking(orderId, props);
         onSubmitCallback();
         navigate(orderDetailsPath);
       })
@@ -368,6 +386,7 @@ const handleSubmit = async (values, process, props, stripe, submitting, setSubmi
     };
 
     setOrderPageInitialValues(initialValues, routeConfiguration, dispatch);
+    recordBooking(orderId, props);
     onSubmitCallback();
     navigate(orderDetailsPath);
   }
@@ -478,10 +497,7 @@ export const CheckoutPageWithPayment = (props) => {
 
   // If existing transaction has line-items, it has gone through one of the request-payment transitions.
   // Otherwise, we try to rely on speculatedTransaction for order breakdown data.
-  const tx =
-    existingTransaction?.attributes?.lineItems?.length > 0
-      ? existingTransaction
-      : speculatedTransaction;
+  const tx = pricedTransaction(existingTransaction, speculatedTransaction);
   const timeZone = listing?.attributes?.availabilityPlan?.timezone;
   const transactionProcessAlias = listing?.attributes?.publicData?.transactionProcessAlias;
   const priceVariantName = tx.attributes.protectedData?.priceVariantName;
@@ -601,6 +617,7 @@ export const CheckoutPageWithPayment = (props) => {
   return (
     <Page title={title} scrollingDisabled={scrollingDisabled}>
       <CustomTopbar intl={intl} linkToExternalSite={config?.topbar?.logoLink} />
+      <EmailitCheckout listing={listing} transaction={tx} />
       <div className={css.contentContainer}>
         <MobileListingImage
           listingTitle={listingTitle}

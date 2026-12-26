@@ -61,3 +61,36 @@ Derek answered the open question on 2026-12-25: **hosts stay at 0%**. That settl
   country launch template and its FAQ. Until it is deployed, the 9 country launch pages still show "forever"
   from the template.
 - The marketplace-server items listed above are unchanged.
+
+# 2026-12-26: released to the server (Derek: "Yes, update the server")
+
+## What changed on WEST
+- **fresh-web** now runs 0e0b867 (branch `seo/09-footer-2027-fee-wording`). Back in 3.7 s. Previous build:
+  `/home/ubuntu/fresh-web/dist.bak.pre-0e0b867-20261226`. Undo: move it back to `dist`, `pm2 restart fresh-web`.
+- **114 files** edited in place, originals under `/home/ubuntu/backup-wording-20261226/` (same paths):
+  `pp-ssr/server.js` (then `docker restart pp-ssr`, 3.9 s), `/var/www/prnm-tools/llms.txt` and `llms-full.txt`,
+  107 kit pages and `hostkit/template.html`, `photo-concierge/nudge.js`, `facts/facts.json`
+  (host fee 0, no return to 10%), and a "do not use" line on `facts/FEE-REVERT-PLAYBOOK.md`.
+- Checked from outside: home, Start Hosting, 9 country launch pages, public-pools, llms.txt. No dated or
+  "forever" host-fee wording left. No nginx 5xx in the 20 minutes around the release.
+- Not changed: the login/signup footer "(c) 2026 PRNM CORP". It is not in any code, so it comes from the
+  Sharetribe Console footer content. Stopped campaign scripts still say "through 2026".
+
+## How to release fresh-web now (WEST has 2 GB and one CPU: never build there)
+1. Build off the server in a clean worktree: `bun install --frozen-lockfile --ignore-scripts`, `npm run build`.
+   (`npm install` without the lock pulls newer TanStack versions and the build fails.) The build needs the three public `VITE_SUPABASE_*` values and
+   the server's five local-only edits (take them as a `git diff`, check the sha256).
+2. Build the commit that is live first. Its `assets` hash in `__build.json` must equal the live one. The
+   server bundle differs only by the build folder path and import order.
+3. Send only the changed files (1.4 MB) through a short-lived presigned S3 upload, verify the sha256, unpack
+   next to the live folder, and keep the old hashed client files.
+4. Smoke on a spare port with the live `.env`, compare with :3000, then rename `dist` and `pm2 restart fresh-web`.
+
+## State of the other problems, read 2026-12-26 11:27 UTC
+- Sharetribe Integration API: **both** credentials (marketplace container and fresh-web) get 401.
+- Twilio: account "status 4 is not active".
+- `forceRestartInstance` restarted the server again on 2026-12-24 07:53 UTC (11th time since Dec 11). The alarm
+  is unchanged.
+- Emailit: Commerce endpoints answer, so the workspace is on Pro. Tracking key "Marketplace" created for
+  `*.poolrentalnearme.com`. The marketplace release that uses it (`claude/emailit-shop-tracking`) is not built:
+  the capped 2,500 MB Docker build does not fit this server.

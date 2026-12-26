@@ -38,3 +38,24 @@ the marketplace, so a page deploy now needs Derek's marketplace yes and a new pr
 
 Pages were checked after the move: 0 of the 4,008 rows recorded on 2026-11-19 are missing, none was edited
 in December before today, sitemaps list 9,912 URLs, and 231 sampled URLs all answered 200 with a title.
+
+# 2026-12-25/26: "forever" removed, wrong Spanish fees fixed
+
+Derek answered the open question on 2026-12-25: **hosts stay at 0%**. That settles the policy question above.
+`FEE-REVERT-PLAYBOOK.md` on the server is out of date and must not be run.
+
+## Live (database only)
+- 253 text fields on 144 live `content_pages` rows. Undo: `seo_repair.forever_20261225`
+  (`id, slug, col, old_value, new_value, applied_at`), same method as above.
+- 70 UK, Canada, Australia and blog pages: "forever", "permanently", "locked in for the life of your listing"
+  and similar came off the 0% host-fee claim. The 0% claim stays.
+- 74 Spanish host pages: wording that said hosts pay 10% or keep 90% now says 0% and 100%, and dollar
+  examples that took 10% off (for example "$1,000, you take home $900") now show the full amount.
+- Staging functions left in `seo_repair`: `strip_forever`, `es_host_fee`, `es_host_math` (not callable by
+  anon; safe to drop).
+
+## Still not live
+- fresh-web branch `seo/09-footer-2027-fee-wording` (now 0e0b867): also takes "forever" off the homepage, the
+  country launch template and its FAQ. Until it is deployed, the 9 country launch pages still show "forever"
+  from the template.
+- The marketplace-server items listed above are unchanged.

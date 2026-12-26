@@ -45,12 +45,14 @@ Derek answered the open question on 2026-12-25: **hosts stay at 0%**. That settl
 `FEE-REVERT-PLAYBOOK.md` on the server is out of date and must not be run.
 
 ## Live (database only)
-- 253 text fields on 144 live `content_pages` rows. Undo: `seo_repair.forever_20261225`
+- 264 text fields on 152 live `content_pages` rows. Undo: `seo_repair.forever_20261225`
   (`id, slug, col, old_value, new_value, applied_at`), same method as above.
 - 70 UK, Canada, Australia and blog pages: "forever", "permanently", "locked in for the life of your listing"
   and similar came off the 0% host-fee claim. The 0% claim stays.
 - 74 Spanish host pages: wording that said hosts pay 10% or keep 90% now says 0% and 100%, and dollar
   examples that took 10% off (for example "$1,000, you take home $900") now show the full amount.
+- 8 English host pages that still mentioned a 10% fee (Elizabethton, Providence, Milton, Southfield, Zachary,
+  Seguin, Mendota Heights, Tinton Falls).
 - Staging functions left in `seo_repair`: `strip_forever`, `es_host_fee`, `es_host_math` (not callable by
   anon; safe to drop).
 

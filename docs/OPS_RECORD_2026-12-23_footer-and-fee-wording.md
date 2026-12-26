@@ -94,3 +94,8 @@ Derek answered the open question on 2026-12-25: **hosts stay at 0%**. That settl
 - Emailit: Commerce endpoints answer, so the workspace is on Pro. Tracking key "Marketplace" created for
   `*.poolrentalnearme.com`. The marketplace release that uses it (`claude/emailit-shop-tracking`) is not built:
   the capped 2,500 MB Docker build does not fit this server.
+
+## 2026-12-26 11:28 UTC: CPU alarm no longer restarts the server (Derek: "Yes, stop the restarts")
+The WEST `...-CPUUtilization` alarm action changed from SNS `prod-failure` (Lambda `forceRestartInstance`) to
+`prnm-prod-alerts` (email). Nothing else on it changed. Undo: set the action back to `prod-failure`. The
+`...-StatusCheckFailed` alarm still restarts a frozen server.

@@ -132,6 +132,7 @@ per-person unsubscribe link. Unsubscribes land in `composer_unsubscribes` and ar
 | 2026-12-25 | None (Derek was in the chat on other work and was not asked; same hold). No emails, unsubscribes or bounces in the 48 hours before | — | 0 | 0 |
 | 2026-12-26 | None (Derek was in the chat on other work and was not asked; same hold). No emails, unsubscribes or bounces in the 48 hours before | — | 0 | 0 |
 | 2026-12-27 | None (same hold; Derek was not asked). No emails, unsubscribes or bounces in the 48 hours before | — | 0 | 0 |
+| 2026-12-28 | None (same hold; Derek was not asked). No emails, unsubscribes or bounces in the 48 hours before | — | 0 | 0 |
 
 Hold before the next send (found 2026-11-20 to 2026-11-22 by a read-only sweep of inbound texts and the readable
 Intercom history): 3 people made clear removal requests in July and August (one asked to unlist and delete her
